@@ -2,7 +2,7 @@ import { defaultHighlightStyle, StreamLanguage, syntaxTree } from "@codemirror/l
 import { EditorState, StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { describe, expect, it } from "vitest";
-import { buildTypographyDecorations, shouldRebuildTypographyDecorations } from "../src/live-preview/decorations";
+import { buildTypographyDecorations, revealSelection, shouldRebuildTypographyDecorations } from "../src/live-preview/decorations";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { TypographyEngine } from "../src/typography/engine";
 
@@ -32,6 +32,25 @@ function decorationCount(state: EditorState): number {
 
 describe("real CodeMirror stream-token list boundaries", () => {
   it.each([
+    ["a--b", 2],
+    ["a----b", 2],
+    ["a----b", 3],
+    ["a----b", 4],
+  ] as const)("rejects %s if only position %i is protected", (doc, offset) => {
+    const parser = StreamLanguage.define({
+      token(stream) {
+        const index = stream.pos;
+        stream.next();
+        return index === offset ? "math" : "strong";
+      },
+      tokenTable: { math: defaultHighlightStyle.specs[0].tag },
+    });
+    const state = EditorState.create({ doc, extensions: [parser] });
+    expect(syntaxTree(state).resolveInner(offset, 1).name).toBe("math");
+    expect(decorationCount(state)).toBe(0);
+  });
+
+  it.each([
     "list-2 strong",
     "emphasis list-2",
     "quote list-2",
@@ -60,6 +79,28 @@ describe("real CodeMirror stream-token list boundaries", () => {
 });
 
 describe("syntax-only editor updates", () => {
+  it("reveals and restores cached widgets without rescanning for caret-only updates", () => {
+    const startState = EditorState.create({ doc: "a--b c--d" });
+    const view = {
+      state: startState,
+      visibleRanges: [{ from: 0, to: startState.doc.length }],
+    } as unknown as EditorView;
+    const all = buildTypographyDecorations(view, new TypographyEngine(), {
+      ...DEFAULT_SETTINGS, revealAtCursor: false,
+    });
+    for (const [anchor, expected] of [[1, [6]], [2, [6]], [3, [1, 6]], [7, [1]]] as const) {
+      const state = startState.update({ selection: { anchor } }).state;
+      expect(shouldRebuildTypographyDecorations({
+        startState, state, docChanged: false, viewportChanged: false, selectionSet: true,
+      })).toBe(false);
+      const filtered = revealSelection(all, state.selection.ranges);
+      const starts: number[] = [];
+      filtered.between(0, state.doc.length, (from) => { starts.push(from); });
+      expect(starts).toEqual(expected);
+      expect(all.size).toBe(2);
+    }
+  });
+
   it.each([
     [undefined, "list-2 strong", 0, 2],
     ["list-2 strong", "list-2 inline-code", 2, 0],

@@ -4,7 +4,17 @@ const EXCLUDED_SELECTOR = [
   "script",
   "style",
   "svg",
+  "math",
   "mjx-container",
+  "button",
+  "select",
+  "template",
+  "iframe",
+  "canvas",
+  "audio",
+  "video",
+  "object",
+  "noscript",
   "textarea",
   "kbd",
   "samp",
@@ -12,6 +22,10 @@ const EXCLUDED_SELECTOR = [
   ".math-block",
   ".math-inline",
   ".MathJax",
+  ".katex",
+  ".mermaid",
+  ".cm-editor",
+  ".html-block",
   ".frontmatter",
   ".frontmatter-container",
   ".metadata-container",
@@ -26,34 +40,24 @@ const EXCLUDED_SELECTOR = [
   ".internal-embed",
   ".markdown-embed",
   ".footnote-link",
-  ".block-language-tikz",
+  "[class*='block-language-']",
   "[data-property-key]",
   ".typesetter-token",
   "[class*='language-tikz']",
-  "[contenteditable='true']",
+  "[contenteditable]:not([contenteditable='false'])",
 ].join(",");
 
-function looksLikeUrl(text: string): boolean {
-  return /^(?:https?:\/\/|www\.|mailto:)[^\s]+$/iu.test(text.trim());
-}
-
-export function isExcludedElement(element: Element): boolean {
-  return element.closest(EXCLUDED_SELECTOR) !== null;
-}
-
-export function isExcludedTextNode(node: Text): boolean {
-  const parent = node.parentElement;
-  if (!parent) return true;
-  if (isExcludedElement(parent)) return true;
-  const link = parent.closest("a");
-  if (link) {
-    const visible = (link.textContent ?? node.data).trim();
-    if (looksLikeUrl(visible)) return true;
-    if (link.classList.contains("tag")) return true;
-    const href = link.getAttribute("href");
-    if (href && visible === href) return true;
-    const internalTarget = link.getAttribute("data-href");
-    if (internalTarget && visible === internalTarget) return true;
-  }
-  return false;
+/** Ancestors are checked once on entry. The walker prunes each excluded subtree. */
+export function isExcludedElement(element: Element, includeAncestors = false): boolean {
+  if (includeAncestors ? element.closest(EXCLUDED_SELECTOR) : element.matches(EXCLUDED_SELECTOR)) return true;
+  const link = includeAncestors ? element.closest("a") : element.matches("a") ? element : null;
+  if (!link) return false;
+  const visible = link.textContent.trim();
+  if (/^(?:[a-z][a-z\d+.-]*:\/\/|www\.|mailto:)[^\s]+$/iu.test(visible)) return true;
+  if (visible === link.getAttribute("href")) return true;
+  const target = link.getAttribute("data-href");
+  if (!target) return false;
+  // Obsidian can omit a folder, extension or heading from an unaliased link.
+  const basename = target.split("#", 1)[0].split("/").pop() ?? "";
+  return visible === target || visible === basename || visible === basename.replace(/\.md$/iu, "");
 }

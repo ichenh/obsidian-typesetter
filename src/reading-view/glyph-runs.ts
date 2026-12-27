@@ -1,6 +1,7 @@
 import type { TypesetterSettings } from "../types";
 import type { TypographyEngine } from "../typography/engine";
 import type { TypographyReplacement } from "../typography/rule";
+import { findLikelyUrls } from "../typography/scanner";
 
 export interface GlyphSegment {
   text: string;
@@ -36,4 +37,36 @@ export function planGlyphStyles(
     start = end;
   }
   return result;
+}
+
+/** Only glyph context and URL protection cross formatting boundaries. */
+export function planReadingRun(
+  segments: readonly GlyphSegment[],
+  engine: TypographyEngine,
+  settings: Readonly<TypesetterSettings>,
+): TypographyReplacement[][] {
+  if (segments.length === 1) {
+    const { text, language } = segments[0];
+    return [engine.findReplacements(text, { settings, language })];
+  }
+  const urls = findLikelyUrls(segments.map(({ text }) => text).join(""));
+  const styles = planGlyphStyles(segments, engine, settings);
+  let offset = 0;
+  let urlIndex = 0;
+  return segments.map(({ text, language }, index) => {
+    const substitutions = engine.findReplacements(text, { settings, language }, "substitutions");
+    // Each list is sorted and disjoint. Corrections take precedence over styling.
+    let substitutionIndex = 0;
+    const glyphs = styles[index].filter((glyph) => {
+      while (substitutionIndex < substitutions.length && substitutions[substitutionIndex].to <= glyph.from) substitutionIndex++;
+      return substitutionIndex === substitutions.length || substitutions[substitutionIndex].from >= glyph.to;
+    });
+    const candidates = [...substitutions, ...glyphs].sort((a, b) => a.from - b.from);
+    const safe = candidates.filter(({ from, to }) => {
+      while (urlIndex < urls.length && urls[urlIndex].to <= offset + from) urlIndex++;
+      return urlIndex === urls.length || urls[urlIndex].from >= offset + to;
+    });
+    offset += text.length;
+    return safe;
+  });
 }

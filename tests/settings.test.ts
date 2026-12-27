@@ -38,6 +38,30 @@ describe("settings", () => {
     });
   });
 
+  it("only enables optional rules via own settings and a valid schema", () => {
+    for (const schemaVersion of [NaN, Infinity, 7.5, "9"]) {
+      expect(normalizeSettings({ schemaVersion, periodCorrection: true })).toEqual(DEFAULT_SETTINGS);
+    }
+    const inherited: unknown = Object.create({
+      schemaVersion: 9,
+      sourceMode: true,
+      explicitEnDash: false,
+      chinesePunctuationRegion: "zh-HK",
+    });
+    expect(normalizeSettings(inherited)).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("retains independent current settings and ignores stale and unknown keys", () => {
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      chinesePunctuationRegion: "zh-HK",
+      cjkPunctuationStyle: true,
+      cjkCurlyQuoteStyle: false,
+      periodCorrection: true,
+    };
+    expect(normalizeSettings({ ...settings, explicitEnDash: false, extra: true })).toEqual(settings);
+  });
+
   it("migrates the 0.1.0 explicit en-dash key and stamps the schema", () => {
     expect(normalizeSettings({ explicitEnDash: false, schemaVersion: 1 })).toMatchObject({
       schemaVersion: 9,

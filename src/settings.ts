@@ -46,29 +46,30 @@ export function isChinesePunctuationRegion(value: unknown): value is ChinesePunc
   return value === "zh-Hans" || value === "zh-Hant" || value === "zh-HK";
 }
 
-export function normalizeSettings(
-  input: unknown,
-): TypesetterSettings {
-  if (!input || typeof input !== "object") return { ...DEFAULT_SETTINGS };
+export function normalizeSettings(input: unknown): TypesetterSettings {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { ...DEFAULT_SETTINGS };
   const source = input as Record<string, unknown>;
+  const read = (key: string) =>
+    Object.prototype.hasOwnProperty.call(source, key) ? source[key] : undefined;
   const normalized = { ...DEFAULT_SETTINGS };
   for (const key of Object.keys(DEFAULT_SETTINGS) as Array<
     keyof TypesetterSettings
   >) {
     if (key === "schemaVersion" || key === "chinesePunctuationRegion") continue;
-    if (typeof source[key] === "boolean") normalized[key] = source[key];
+    const value = read(key);
+    if (typeof value === "boolean") normalized[key] = value;
   }
-  if (
-    typeof source.enDash !== "boolean" &&
-    typeof source.explicitEnDash === "boolean"
-  ) {
-    normalized.enDash = source.explicitEnDash;
+  const legacyEnDash = read("explicitEnDash");
+  if (typeof read("enDash") !== "boolean" && typeof legacyEnDash === "boolean") {
+    normalized.enDash = legacyEnDash;
   }
-  if (isChinesePunctuationRegion(source.chinesePunctuationRegion)) {
-    normalized.chinesePunctuationRegion = source.chinesePunctuationRegion;
+  const region = read("chinesePunctuationRegion");
+  if (isChinesePunctuationRegion(region)) {
+    normalized.chinesePunctuationRegion = region;
   }
+  const version = read("schemaVersion");
   const sourceSchemaVersion =
-    typeof source.schemaVersion === "number" ? source.schemaVersion : 0;
+    typeof version === "number" && Number.isSafeInteger(version) ? version : 0;
   if (sourceSchemaVersion < 7) {
     normalized.cjkPunctuationStyle = false;
     normalized.cjkCurlyQuoteStyle = false;
@@ -79,7 +80,7 @@ export function normalizeSettings(
     normalized.questionMarkCorrection = false;
     normalized.exclamationMarkCorrection = false;
   } else if (sourceSchemaVersion < 8) {
-    normalized.cjkCurlyQuoteStyle = source.cjkPunctuationStyle === true;
+    normalized.cjkCurlyQuoteStyle = normalized.cjkPunctuationStyle;
   }
   normalized.schemaVersion = SETTINGS_SCHEMA_VERSION;
   return normalized;

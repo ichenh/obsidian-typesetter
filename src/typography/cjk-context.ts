@@ -16,6 +16,12 @@ export function isChineseSystem(system: CjkTypographySystem): boolean {
   return system.startsWith("zh");
 }
 
+export function scriptHint(character: string): "ja" | "ko" | undefined {
+  if (HIRAGANA_OR_KATAKANA_RE.test(character)) return "ja";
+  if (HANGUL_RE.test(character)) return "ko";
+  return undefined;
+}
+
 export function detectCjkSystem(
   text: string,
   from: number,
@@ -35,14 +41,16 @@ export function detectCjkSystem(
   }
   let japaneseDistance = Number.POSITIVE_INFINITY;
   let koreanDistance = Number.POSITIVE_INFINITY;
-  for (let index = start; index < end; index += 1) {
-    const distance = index < from ? from - index : Math.max(0, index - to + 1);
-    const character = text[index];
-    if (HIRAGANA_OR_KATAKANA_RE.test(character)) {
+  let index = start;
+  for (const character of text.slice(start, end)) {
+    const distance = index < from ? from - index - character.length + 1 : Math.max(0, index - to + 1);
+    const hint = scriptHint(character);
+    if (hint === "ja") {
       japaneseDistance = Math.min(japaneseDistance, distance);
-    } else if (HANGUL_RE.test(character)) {
+    } else if (hint === "ko") {
       koreanDistance = Math.min(koreanDistance, distance);
     }
+    index += character.length;
   }
   if (japaneseDistance < koreanDistance) return "ja";
   if (koreanDistance < Number.POSITIVE_INFINITY) return "ko";

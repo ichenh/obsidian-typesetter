@@ -16,9 +16,13 @@ describe("localization", () => {
     ["zh-TW", "zh-TW"],
     ["zh-HK", "zh-TW"],
     ["zh-MO", "zh-TW"],
+    [" zh_Hant_HK ", "zh-TW"],
+    ["zh-MO-u-ca-chinese", "zh-TW"],
+    ["zh-Hans-HK", "zh"],
     ["ja-JP", "ja"],
     ["ko-KR", "ko"],
     ["fr", "en"],
+    ["constructor", "en"],
   ] as const)("resolves %s to %s", (input, expected) => {
     expect(resolveLanguage(input)).toBe(expected);
   });
@@ -31,5 +35,8 @@ describe("localization", () => {
   ] as const)("keeps the %s catalog complete", (_code, bundle) => {
     expect(Object.keys(bundle).sort()).toEqual(Object.keys(en).sort());
     expect(Object.values(bundle).every((value) => value.length > 0)).toBe(true);
+    for (const key of Object.keys(en) as Array<keyof typeof en>) {
+      expect(bundle[key].match(/%\d+/gu)?.sort(), key).toEqual(en[key].match(/%\d+/gu)?.sort());
+    }
   });
 });

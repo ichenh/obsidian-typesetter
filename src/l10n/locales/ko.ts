@@ -76,4 +76,7 @@ export const locale: Record<TranslationKey, string> = {
   labelPdfExport: "인쇄 및 PDF 출력 타이포그래피",
   noticeEnabled: "%1을(를) 사용합니다.",
   noticeDisabled: "%1을(를) 사용하지 않습니다.",
+  noticeLoadFailed: "타이포그래피 설정을 읽을 수 없어 렌더링을 껐습니다. 변경 사항은 현재 세션에만 적용됩니다.",
+  noticeSaveFailed: "타이포그래피 설정을 저장할 수 없습니다. 변경 사항은 현재 세션에만 적용됩니다.",
+  noticeNewerSettings: "더 최신 버전의 Typesetter에서 만든 설정입니다. 현재 세션에서 변경한 내용은 저장되지 않습니다.",
 };

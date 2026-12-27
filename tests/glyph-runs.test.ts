@@ -1,11 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "../src/settings";
-import { planGlyphStyles } from "../src/reading-view/glyph-runs";
+import { planGlyphStyles, planReadingRun } from "../src/reading-view/glyph-runs";
 import { TypographyEngine } from "../src/typography/engine";
 import type { TypographyRule } from "../src/typography/rule";
 
 const engine = new TypographyEngine();
 const settings = { ...DEFAULT_SETTINGS, cjkPunctuationStyle: true, cjkCurlyQuoteStyle: true };
+
+describe("Reading View replacement plans", () => {
+  it("protects URL paths split by emphasis or a language change without swallowing later prose", () => {
+    const plans = planReadingRun([
+      { text: "see https://example." }, { text: "org/a--b", language: "en" },
+      { text: "/c... end--here" },
+    ], engine, settings);
+    expect(plans.slice(0, 2)).toEqual([[], []]);
+    expect(plans[2]).toMatchObject([{ from: 9, to: 11, replacement: "–" }]);
+  });
+
+  it("keeps substitutions node-local and resolves corrections before glyph styling", () => {
+    const plans = planReadingRun([{ text: "English。-" }, { text: "-好！" }],
+      engine, { ...settings, periodCorrection: true });
+    expect(plans[0]).toMatchObject([{ from: 7, replacement: "." }]);
+    expect(plans[1]).toMatchObject([{ from: 2, replacement: "！" }]);
+  });
+});
 
 describe("glyph-only rendering", () => {
   it("rejects a glyph rule that attempts to replace a source character", () => {

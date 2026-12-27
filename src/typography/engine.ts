@@ -1,4 +1,4 @@
-import { isLikelyUrlAt } from "./scanner";
+import { findLikelyUrls } from "./scanner";
 import type { TypographyContext } from "./context";
 import type { TypographyReplacement, TypographyRule } from "./rule";
 import { arrowRules } from "./rules/arrows";
@@ -31,13 +31,6 @@ interface RankedReplacement {
   ruleOrder: number;
 }
 
-function overlaps(
-  left: TypographyReplacement,
-  right: TypographyReplacement,
-): boolean {
-  return left.from < right.to && right.from < left.to;
-}
-
 export class TypographyEngine {
   constructor(
     private readonly rules: readonly TypographyRule[] = DEFAULT_TYPOGRAPHY_RULES,
@@ -55,12 +48,12 @@ export class TypographyEngine {
       if (!rule.isEnabled(context)) return;
       for (const replacement of rule.apply(text, context)) {
         if (
+          !Number.isInteger(replacement.from) ||
+          !Number.isInteger(replacement.to) ||
           replacement.from < 0 ||
           replacement.to > text.length ||
           replacement.from >= replacement.to ||
-          (rule.kind === "glyph" && replacement.replacement !== text.slice(replacement.from, replacement.to)) ||
-          isLikelyUrlAt(text, replacement.from) ||
-          isLikelyUrlAt(text, replacement.to - 1)
+          (rule.kind === "glyph" && replacement.replacement !== text.slice(replacement.from, replacement.to))
         ) {
           continue;
         }
@@ -68,6 +61,7 @@ export class TypographyEngine {
       }
     });
 
+    if (candidates.length === 0) return [];
     candidates.sort((left, right) =>
       right.priority - left.priority ||
       (right.replacement.to - right.replacement.from) -
@@ -76,25 +70,32 @@ export class TypographyEngine {
       left.replacement.from - right.replacement.from,
     );
 
+    // Both URL protection and conflict resolution use UTF-16 source offsets.
+    // Check only the candidate span, even on lines with thousands of tokens.
+    const occupied = new Uint8Array(text.length);
+    for (const { from, to } of findLikelyUrls(text)) {
+      occupied.fill(1, from, to);
+    }
     const accepted: TypographyReplacement[] = [];
-    for (const candidate of candidates) {
-      if (!accepted.some((existing) => overlaps(existing, candidate.replacement))) {
-        accepted.push(candidate.replacement);
-      }
+    for (const { replacement } of candidates) {
+      const { from, to } = replacement;
+      if (occupied.subarray(from, to).includes(1)) continue;
+      occupied.fill(1, from, to);
+      accepted.push(replacement);
     }
     return accepted.sort((left, right) => left.from - right.from || left.to - right.to);
   }
 
   render(text: string, context: TypographyContext): string {
-    let rendered = text;
     const replacements = this.findReplacements(text, context);
-    for (let index = replacements.length - 1; index >= 0; index -= 1) {
-      const replacement = replacements[index];
-      rendered =
-        rendered.slice(0, replacement.from) +
-        replacement.replacement +
-        rendered.slice(replacement.to);
+    if (replacements.length === 0) return text;
+    const parts: string[] = [];
+    let cursor = 0;
+    for (const { from, to, replacement } of replacements) {
+      parts.push(text.slice(cursor, from), replacement);
+      cursor = to;
     }
-    return rendered;
+    parts.push(text.slice(cursor));
+    return parts.join("");
   }
 }

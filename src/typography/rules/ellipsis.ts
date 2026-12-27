@@ -1,5 +1,4 @@
 import { cjkSystemFromLanguageTag, languageForCjkSystem } from "../cjk-context";
-import { isLikelyUrlAt } from "../scanner";
 import type { TypographyReplacement, TypographyRule } from "../rule";
 
 const ELLIPSIS_RE = /(?<!\.)\.{3}(?:\.{3})?(?!\.)/gu;
@@ -14,7 +13,6 @@ export const ellipsisRule: TypographyRule = {
     const replacements: TypographyReplacement[] = [];
     const chineseSystem = language?.trim() ? cjkSystemFromLanguageTag(language) : "zh";
     for (const match of text.matchAll(ELLIPSIS_RE)) {
-      if (isLikelyUrlAt(text, match.index)) continue;
       const to = match.index + match[0].length;
       const isChineseToken = match[0].length === 6;
       if (isChineseToken && !settings.chineseEllipsis) continue;

@@ -59,6 +59,57 @@ describe("Live Preview safety", () => {
   });
 
   it.each([
+    ["<span>a--b<span>c--d</span>e--f</span> g--h", [true, true, true, false]],
+    ["<SPAN>x--y</span> a--b <span>c--d</span>", [true, false, true]],
+    ["<span>a<span/>b--c</span> d--e", [true, false]],
+    ["![a [nested] b--c](image.png) [d--e](note.md)", [true, false]],
+    ["![a \\] b--c](image.png) [[note|d--e]]", [true, false]],
+    ["![a \\[ b--c](image.png) d--e ![f--g](icon.png)", [true, false, true]],
+    ["![[image|a--b]] [[c--d|e--f]]", [true, true, false]],
+  ] as const)("distinguishes protected spans from adjacent prose in %s", (text, expected) => {
+    const actual = Array.from(text.matchAll(/--/gu), ({ index }) =>
+      isUnsafeRawMarkdownRange(text, index, index + 2));
+    expect(actual).toEqual(expected);
+  });
+
+  it.each([
+    "Prefix\nsecond `a--b`",
+    "Prefix\nsecond $a--b$",
+    "``code ` a--b``",
+    "%% private--note %%",
+    "![a--b](image.png)",
+    "![[image|a--b]]",
+    "[label](relative(sub)--file.md)",
+    "[label][ref--id]",
+    "[ref]: relative--file.md",
+    "a (#tag--name)",
+    "| :---- | ---: |",
+    "> ----",
+    "- ----",
+    "  \tcode--sample",
+    "Escape \\--",
+    "<!-- a--b -->",
+    "<script>run--now</script>",
+    "<span title='x > a--b'>",
+  ])("keeps structural and technical tokens literal in %s", (text) => {
+    const from = text.indexOf("--");
+    expect(isUnsafeRawMarkdownRange(text, from, from + 2)).toBe(true);
+  });
+
+  it.each([
+    "[label](relative(sub).md) A--B",
+    "[^footnote]: A--B",
+    "Prefix\nsecond `code` A--B",
+    "``one` two`` A--B",
+    "| A--B | prose |",
+    "<span>word</span> A--B",
+    "[[filename|A--B]]",
+  ])("retains ordinary prose in %s", (text) => {
+    const from = text.indexOf("--");
+    expect(isUnsafeRawMarkdownRange(text, from, from + 2)).toBe(false);
+  });
+
+  it.each([
     ["Inline code: `a->b`.", 15, 17],
     ["Inline math: $x->y$.", 15, 17],
     ["A URL: https://example.com/a->b", 28, 30],

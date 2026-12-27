@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { TypographyEngine } from "../src/typography/engine";
+import { findLikelyUrls } from "../src/typography/scanner";
 
 const engine = new TypographyEngine();
 const glyphSettings = {
@@ -37,6 +38,12 @@ describe("typography input boundaries", () => {
   it("styles nested Chinese quote pairs consistently", () => {
     const source = "“外层‘内层’结束”";
     expect(engine.findReplacements(source, { settings: glyphSettings })).toHaveLength(4);
+  });
+
+  it("identifies each nested quotation's script independently", () => {
+    const source = "“한글‘日本です’” “𛀀”";
+    expect(engine.findReplacements(source, { settings: glyphSettings }).map((item) => item.language))
+      .toEqual(["ko", "ja", "ja", "ko", "ja", "ja"]);
   });
 
   it.each(["中文，句子。！？", "中文（括号）", "「漢字」"])(
@@ -98,6 +105,14 @@ describe("typography input boundaries", () => {
     })).toBe("Latin.Latin, text:more;text? Yes!");
   });
 
+  it("keeps supplementary CJK code points intact when correcting nearby punctuation", () => {
+    expect(engine.render("𠀀, 𠀁. 𛀀,𛀀", { settings: correctionSettings })).toBe("𠀀，𠀁。 𛀀、𛀀");
+  });
+
+  it("does not suppress English corrections based on a previous line", () => {
+    expect(engine.render("中文\nHello。 World！", { settings: correctionSettings })).toBe("中文\nHello. World!");
+  });
+
   it.each(["中文,\n中文", "中文,\r\n中文", "中文\n:中文", "中文\n?", "中文,\u2028中文"])(
     "does not use another line to infer punctuation or consume its break: %s",
     (source) => {
@@ -118,7 +133,24 @@ describe("typography input boundaries", () => {
     "Visit https://example.com/a->b today",
     "Visit ftp://example.com/a--b today",
     "Contact mailto:a--b@example.com today",
+    "Visit https://example.com/a(b--c)/1-5 today",
+    "Visit //example.com/1-5/a--b today",
+    "Visit example.org/1-5/a--b today",
+    "Ask user--name+tag@example.org today",
   ])("preserves shorthand inside a bare URL in prose: %s", (source) => {
     expect(engine.render(source, { settings: DEFAULT_SETTINGS })).toBe(source);
+  });
+
+  it("returns URL ranges in UTF-16 offsets and leaves nearby prose eligible", () => {
+    const urls = ["obsidian://open?vault=test--test", "www.site.org/a--b", "MAILTO:a--b@example.org"];
+    const text = "😀 a--b " + urls.join("\n") + " c--d";
+    expect(findLikelyUrls(text).map(({ from, to }) => text.slice(from, to))).toEqual(urls);
+    expect(engine.render(text, { settings: DEFAULT_SETTINGS })).toBe("😀 a–b " + urls.join("\n") + " c–d");
+  });
+
+  it("distinguishes a parenthesized path from surrounding parentheses", () => {
+    const source = "See (https://example.org/a(b--c)/d--e)----then go--home";
+    expect(engine.render(source, { settings: DEFAULT_SETTINGS }))
+      .toBe("See (https://example.org/a(b--c)/d--e)—then go–home");
   });
 });

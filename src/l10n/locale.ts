@@ -1,4 +1,4 @@
-import { moment } from "obsidian";
+import { getLanguage, moment, requireApiVersion } from "obsidian";
 import { en, type TranslationKey } from "./locales/en";
 import { locale as ja } from "./locales/ja";
 import { locale as ko } from "./locales/ko";
@@ -19,7 +19,9 @@ const BUNDLES: Readonly<
 let activeBundle: Readonly<Record<TranslationKey, string>> = en;
 
 export function initLocale(): void {
-  activeBundle = BUNDLES[resolveLanguage(moment.locale())] ?? en;
+  // Obsidian before 1.8.7 only exposes the date locale.
+  const language = requireApiVersion("1.8.7") ? getLanguage() : moment.locale();
+  activeBundle = BUNDLES[resolveLanguage(language)];
 }
 
 export function t(key: TranslationKey, ...inserts: string[]): string {

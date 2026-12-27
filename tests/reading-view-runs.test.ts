@@ -2,17 +2,25 @@ import { describe, expect, it } from "vitest";
 import { collectSafeTextRuns } from "../src/reading-view/dom-walker";
 
 // A small DOM test double checks traversal boundaries, not browser layout.
-class TextNode {
-  readonly nodeType = 3;
+class TestNode {
   parentElement: ElementNode | null = null;
-  constructor(readonly data: string) {}
+  get parentNode() { return this.parentElement; }
+  nextSibling: TestNode | null = null;
 }
-class ElementNode {
+class TextNode extends TestNode {
+  readonly nodeType = 3;
+  constructor(readonly data: string) { super(); }
+}
+class ElementNode extends TestNode {
   readonly nodeType = 1;
-  parentElement: ElementNode | null = null;
   constructor(readonly tag: string, readonly children: Array<ElementNode | TextNode>, readonly attributes: Record<string, string> = {}) {
-    for (const child of children) child.parentElement = this;
+    super();
+    children.forEach((child, index) => {
+      child.parentElement = this;
+      child.nextSibling = children[index + 1] ?? null;
+    });
   }
+  get firstChild() { return this.children[0] ?? null; }
   get textContent(): string {
     return this.children.map((child) => child instanceof TextNode ? child.data : child.textContent).join("");
   }
@@ -24,23 +32,6 @@ class ElementNode {
   }
   closest(selector: string): ElementNode | null {
     return this.matches(selector) ? this : this.parentElement?.closest(selector) ?? null;
-  }
-  get ownerDocument() {
-    return {
-      defaultView: { NodeFilter: { SHOW_ELEMENT: 1, SHOW_TEXT: 4 } },
-      createTreeWalker: () => {
-        const nodes: Array<ElementNode | TextNode> = [];
-        const visit = (element: ElementNode) => {
-          for (const child of element.children) {
-            nodes.push(child);
-            if (child instanceof ElementNode) visit(child);
-          }
-        };
-        visit(this);
-        let index = 0;
-        return { nextNode: () => nodes[index++] ?? null };
-      },
-    };
   }
 }
 function element(tag: string, children: Array<string | ElementNode>, attributes?: Record<string, string>): ElementNode {
@@ -62,6 +53,22 @@ describe("Reading View prose boundaries", () => {
       element("p", ["“中文", element("code", ["hidden"]), "”"]),
       element("p", ["next paragraph"]),
     ]))).toEqual([["“中文"], ["”"], ["next paragraph"]]);
+  });
+  it.each(["math", "button", "select", "iframe", "custom-widget"])("prunes nested %s text", (tag) => {
+    const technical = element(tag, [element("span", ["hidden--value"])]);
+    expect(runs(element("div", ["left", technical, "right"]))).toEqual([["left"], ["right"]]);
+    expect(runs(technical)).toEqual([]);
+  });
+  it("separates trailing inline text from an inner block and ignores technical ancestors", () => {
+    const inside = element("p", ["inner"]);
+    expect(runs(element("div", ["start", inside, "end"]))).toEqual([["start"], ["inner"], ["end"]]);
+    element("div", [inside], { class: "internal-embed" });
+    expect(runs(inside)).toEqual([]);
+  });
+  it("protects an abbreviated wiki target while allowing its prose alias", () => {
+    const attrs = { "data-href": "folder/file--name.md#heading" };
+    expect(runs(element("p", [element("a", ["file--name"], attrs),
+      element("a", ["read--this"], attrs)]))).toEqual([["read--this"]]);
   });
   it("excludes an entire URL link even when formatting splits its label", () => {
     expect(runs(element("p", ["before", element("a", ["https://example.com/", element("strong", ["a--b"])], {

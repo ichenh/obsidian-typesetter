@@ -150,10 +150,8 @@ const SETTING_SECTIONS: readonly SettingSection[] = [
 
 function isBooleanSettingKey(key: string): key is BooleanSettingKey {
   return (
-    key !== "schemaVersion" &&
-      key in DEFAULT_SETTINGS &&
-      typeof DEFAULT_SETTINGS[key as keyof TypesetterSettings] ===
-      "boolean"
+    Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS, key) &&
+    typeof DEFAULT_SETTINGS[key as keyof TypesetterSettings] === "boolean"
   );
 }
 
@@ -234,14 +232,13 @@ export class TypesetterSettingTab extends PluginSettingTab {
           new Setting(this.containerEl)
             .setName(item.name())
             .setDesc(item.description())
-            .addDropdown((dropdown) => dropdown
-              .addOptions(chineseRegionOptions())
-              .setValue(this.plugin.settings.chinesePunctuationRegion)
-              .onChange(async (value) => {
-                if (isChinesePunctuationRegion(value)) {
-                  await this.plugin.updateSetting("chinesePunctuationRegion", value);
-                }
-              }));
+            .addDropdown((dropdown) => {
+              dropdown.selectEl.setAttribute("aria-label", item.name());
+              dropdown
+                .addOptions(chineseRegionOptions())
+                .setValue(this.plugin.settings.chinesePunctuationRegion)
+                .onChange((value) => this.setControlValue("chinesePunctuationRegion", value));
+            });
         } else if (item.key) {
           this.addToggle(item, item.key);
         } else {
@@ -257,10 +254,11 @@ export class TypesetterSettingTab extends PluginSettingTab {
     new Setting(this.containerEl)
       .setName(spec.name())
       .setDesc(spec.description())
-      .addToggle((toggle) =>
+      .addToggle((toggle) => {
+        toggle.toggleEl.setAttribute("aria-label", spec.name());
         toggle
           .setValue(this.plugin.settings[key])
-          .onChange((value) => this.plugin.updateSetting(key, value)),
-      );
+          .onChange((value) => this.setControlValue(key, value));
+      });
   }
 }

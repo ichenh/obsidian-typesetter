@@ -4,7 +4,7 @@ import {
   isCjkSystemEnabled,
   languageForCjkSystem,
   resolveCjkSystem,
-  detectCjkSystem,
+  scriptHint,
   isChineseSystem,
 } from "../cjk-context";
 import type { TypographyReplacement, TypographyRule } from "../rule";
@@ -33,9 +33,12 @@ function findMainlandTerminalWidths(text: string): Map<number, "half" | "two-thi
 
 function findCjkQuoteSystems(text: string): Map<number, CjkTypographySystem> {
   const systems = new Map<number, CjkTypographySystem>();
-  const stack: Array<{ quote: string; from: number; cjk: number; other: number }> = [];
-  let cjk = 0;
-  let other = 0;
+  const stack: Array<{ quote: string; from: number }> = [];
+  // Last-seen offsets make even deeply nested pairs a single-pass scan.
+  let lastCjk = -1;
+  let lastKana = -1;
+  let lastHangul = -1;
+  let lastOther = -1;
   let offset = 0;
   for (const character of text) {
     const index = offset;
@@ -43,7 +46,7 @@ function findCjkQuoteSystems(text: string): Map<number, CjkTypographySystem> {
     if (/[\r\n\u2028\u2029]/u.test(character)) {
       stack.length = 0;
     } else if (character === "“" || character === "‘") {
-      stack.push({ quote: character, from: index, cjk, other });
+      stack.push({ quote: character, from: index });
     } else if (character === "”" || character === "’") {
       const opening = stack[stack.length - 1];
       const expected = character === "”" ? "“" : "‘";
@@ -52,15 +55,18 @@ function findCjkQuoteSystems(text: string): Map<number, CjkTypographySystem> {
       // Style both ends together only when the enclosed text contains CJK
       // letters and no other letters. English, mixed and uncertain quotes
       // keep their font; apostrophes never form a pair on their own.
-      if (cjk > opening.cjk && other === opening.other) {
-        const system = detectCjkSystem(text, opening.from + 1, index);
+      if (lastCjk > opening.from && lastOther < opening.from) {
+        const system = lastHangul > opening.from ? "ko" : lastKana > opening.from ? "ja" : "zh";
         systems.set(opening.from, system);
         systems.set(index, system);
       }
     } else if (isCjkCharacter(character)) {
-      cjk += 1;
+      lastCjk = index;
+      const hint = scriptHint(character);
+      if (hint === "ja") lastKana = index;
+      if (hint === "ko") lastHangul = index;
     } else if (/\p{Letter}/u.test(character)) {
-      other += 1;
+      lastOther = index;
     }
   }
   return systems;

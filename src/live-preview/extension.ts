@@ -1,3 +1,4 @@
+import { language } from "@codemirror/language";
 import {
   Decoration,
   EditorView,
@@ -9,57 +10,14 @@ import { editorLivePreviewField } from "obsidian";
 import { shouldRenderEditorMode } from "../rendering-modes";
 import { TypographyEngine } from "../typography/engine";
 import type { TypesetterSettings } from "../types";
-import { buildTypographyDecorations, shouldRebuildTypographyDecorations } from "./decorations";
+import { buildTypographyDecorations, revealSelection, shouldRebuildTypographyDecorations } from "./decorations";
 
 export interface TypographyExtensionOptions {
   getSettings(): Readonly<TypesetterSettings>;
 }
 
-function settingsKey(settings: Readonly<TypesetterSettings>): string {
-  return [
-    settings.enabled,
-    settings.sourceMode,
-    settings.livePreview,
-    settings.revealAtCursor,
-    settings.emDash,
-    settings.enDash,
-    settings.numericalRanges,
-    settings.rightArrow,
-    settings.leftArrow,
-    settings.bidirectionalArrow,
-    settings.longRightArrow,
-    settings.longLeftArrow,
-    settings.longBidirectionalArrow,
-    settings.rightDoubleArrow,
-    settings.leftDoubleArrow,
-    settings.bidirectionalDoubleArrow,
-    settings.longRightDoubleArrow,
-    settings.longLeftDoubleArrow,
-    settings.longBidirectionalDoubleArrow,
-    settings.ellipsis,
-    settings.chineseEllipsis,
-    settings.chinesePunctuationRegion,
-    settings.cjkPunctuationStyle,
-    settings.cjkCurlyQuoteStyle,
-    settings.simplifiedChinesePunctuation,
-    settings.traditionalChinesePunctuation,
-    settings.japanesePunctuation,
-    settings.koreanPunctuation,
-    settings.periodCorrection,
-    settings.commaCorrection,
-    settings.colonCorrection,
-    settings.semicolonCorrection,
-    settings.questionMarkCorrection,
-    settings.exclamationMarkCorrection,
-  ].join(":");
-}
-
 function isLivePreview(view: EditorView): boolean {
-  try {
-    return view.state.field(editorLivePreviewField);
-  } catch {
-    return false;
-  }
+  return view.state.field(editorLivePreviewField, false) ?? false;
 }
 
 export function createTypographyLivePreviewExtension(
@@ -69,43 +27,51 @@ export function createTypographyLivePreviewExtension(
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet = Decoration.none;
-      private currentSettingsKey = "";
-      private livePreview = false;
+      private all: DecorationSet = Decoration.none;
+      // updateSetting replaces the entire snapshot, including for new rules.
+      private settings = options.getSettings();
+      private livePreview: boolean;
 
-      constructor(private view: EditorView) {
-        this.rebuild();
+      constructor(view: EditorView) {
+        this.livePreview = isLivePreview(view);
+        this.rebuild(view);
       }
 
       update(update: ViewUpdate): void {
-        this.view = update.view;
         const settings = options.getSettings();
-        const nextSettingsKey = settingsKey(settings);
-        const nextLivePreview = isLivePreview(update.view);
+        const livePreview = isLivePreview(update.view);
         if (
-          shouldRebuildTypographyDecorations(update) ||
-          nextSettingsKey !== this.currentSettingsKey ||
-          nextLivePreview !== this.livePreview
+          settings !== this.settings ||
+          livePreview !== this.livePreview ||
+          shouldRebuildTypographyDecorations(update)
         ) {
-          this.rebuild();
+          this.settings = settings;
+          this.livePreview = livePreview;
+          this.rebuild(update.view);
+        } else if (update.selectionSet && settings.revealAtCursor) {
+          this.decorations = revealSelection(this.all, update.state.selection.ranges);
         }
       }
 
-      private rebuild(): void {
-        const settings = options.getSettings();
-        this.currentSettingsKey = settingsKey(settings);
-        this.livePreview = isLivePreview(this.view);
-        this.decorations =
-          shouldRenderEditorMode(settings, this.livePreview)
-            ? buildTypographyDecorations(this.view, engine, settings)
-            : Decoration.none;
+      private rebuild(view: EditorView): void {
+        // Without a grammar the current viewport may start inside a fenced
+        // block or frontmatter. Wait for the host's syntax tree.
+        this.all = shouldRenderEditorMode(this.settings, this.livePreview) && view.state.facet(language)
+          ? buildTypographyDecorations(view, engine, { ...this.settings, revealAtCursor: false })
+          : Decoration.none;
+        this.decorations = this.settings.revealAtCursor
+          ? revealSelection(this.all, view.state.selection.ranges)
+          : this.all;
       }
     },
     {
       decorations: (plugin) => plugin.decorations,
       provide: (plugin) =>
-        EditorView.atomicRanges.of(
-          (view) => view.plugin(plugin)?.decorations ?? Decoration.none,
-        ),
+        EditorView.atomicRanges.of((view) => {
+          // Atomic ranges skip the source on left-arrow movement and backspace.
+          if (options.getSettings().revealAtCursor) return Decoration.none;
+          return view.plugin(plugin)?.decorations ?? Decoration.none;
+        }),
     },
   );
 }

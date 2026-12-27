@@ -76,4 +76,7 @@ export const locale: Record<TranslationKey, string> = {
   labelPdfExport: "印刷と PDF 出力のタイポグラフィ",
   noticeEnabled: "%1を有効にしました。",
   noticeDisabled: "%1を無効にしました。",
+  noticeLoadFailed: "組版設定を読み込めなかったため、組版をオフにしました。変更は現在のセッションでのみ有効です。",
+  noticeSaveFailed: "組版設定を保存できませんでした。変更は現在のセッションでのみ有効です。",
+  noticeNewerSettings: "この設定は新しいバージョンの Typesetter で作成されました。現在のセッションでの変更は保存されません。",
 };

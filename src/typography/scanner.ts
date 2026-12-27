@@ -3,6 +3,7 @@ export type ScriptCategory = "latin" | "cjk" | "digit" | "other";
 const LATIN_RE = /\p{Script=Latin}/u;
 const CJK_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const DIGIT_RE = /\p{Number}/u;
+const LINE_BREAK_RE = /[\r\n\u2028\u2029]/u;
 const SKIPPABLE_RE =
   /[\s"'“”‘’＂＇()[\]{}（）［］｛｝<>《》〈〉「」『』｢｣【】〔〕〖〗〘〙〚〛]/u;
 
@@ -34,10 +35,12 @@ export function findMeaningfulCharacter(
   let index = offset;
   let inspected = 0;
   while (index >= 0 && index < text.length && inspected < maxDistance) {
-    const character = text[index];
-    if (/[\r\n\u2028\u2029]/u.test(character)) return null;
+    // A backwards step can land on the low surrogate of a CJK character.
+    if (direction === -1 && (text.codePointAt(index - 1) ?? 0) > 0xffff) index -= 1;
+    const character = String.fromCodePoint(text.codePointAt(index) ?? 0);
+    if (LINE_BREAK_RE.test(character)) return null;
     if (!SKIPPABLE_RE.test(character)) return { character, offset: index };
-    index += direction;
+    index += direction === 1 ? character.length : -1;
     inspected += 1;
   }
   return null;
@@ -49,20 +52,39 @@ export function hasCjkNearbyBefore(
   maxDistance = 24,
 ): boolean {
   const start = Math.max(0, offset - maxDistance);
-  return CJK_RE.test(text.slice(start, offset));
+  const lines = text.slice(start, offset).split(LINE_BREAK_RE);
+  return CJK_RE.test(lines[lines.length - 1]);
 }
 
-export function isLikelyUrlAt(text: string, offset: number): boolean {
-  const lineStart = text.lastIndexOf("\n", offset - 1) + 1;
-  const nextBreak = text.indexOf("\n", offset);
-  const lineEnd = nextBreak === -1 ? text.length : nextBreak;
-  const line = text.slice(lineStart, lineEnd);
-  const localOffset = offset - lineStart;
-  const urlPattern = /(?:[a-z][a-z\d+.-]*:\/\/|www\.|mailto:)[^\s<>()]+/giu;
-  for (const match of line.matchAll(urlPattern)) {
-    const from = match.index;
-    const to = from + match[0].length;
-    if (localOffset >= from && localOffset < to) return true;
+// Group 1 starts a URL. The other branch matches an entire bare domain or
+// email address. Start variable-length matches only at token boundaries to
+// avoid retrying a long scheme or address at each successive letter.
+const URL_START_RE = /((?<![a-z\d+.-])[a-z\d+.-]+:\/\/|\/\/|www\.|mailto:)|(?<![a-z\d._%+-])(?:[a-z\d._%+-]+@)?(?:[a-z\d-]+\.)+[a-z]{2,}\b/giu;
+
+function urlEnd(text: string, start: number): number {
+  let depth = 0;
+  let end = start;
+  while (end < text.length) {
+    const character = text[end];
+    if (/[\s<>"]/u.test(character)) break;
+    if (character === "(") depth += 1;
+    if (character === ")") {
+      if (depth === 0) break;
+      depth -= 1;
+    }
+    end += 1;
   }
-  return false;
+  return end;
+}
+
+export function findLikelyUrls(text: string): Array<{ from: number; to: number }> {
+  const ranges = [];
+  let to = 0;
+  for (const match of text.matchAll(URL_START_RE)) {
+    if (match.index < to) continue;
+    const end = match.index + match[0].length;
+    to = match[1] || /[/?#:]/u.test(text[end] ?? "") ? urlEnd(text, end) : end;
+    ranges.push({ from: match.index, to });
+  }
+  return ranges;
 }

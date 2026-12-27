@@ -12,7 +12,7 @@
   <a href="https://github.com/ichenh/obsidian-typesetter/actions/workflows/release.yml"><img alt="Release" src="https://github.com/ichenh/obsidian-typesetter/actions/workflows/release.yml/badge.svg"></a>
 </p>
 
-Current release: v0.1.5
+Current release: v0.1.6 · [Release notes and downloads](https://github.com/ichenh/obsidian-typesetter/releases/tag/0.1.6)
 
 Requires Obsidian **1.7.2 or later**.
 
@@ -128,7 +128,11 @@ content.
 | --- | --- | --- | --- |
 | `--` | en dash `–` | On | Ordinary prose only. |
 | `----` | em dash `—` | On | Evaluated before `--`; `---` is not a shorthand. |
-| `2025-2027`, `pp. 15-23` | range with `–` | On | Conservative detection; subtraction and scientific notation stay literal. |
+| `2025-2027`, `pp. 15-23` | range with `–` | On | Detects ascending integer ranges and abbreviated page references such as `pp. 123-5`. |
+
+Bare descending pairs such as `10-5`, expressions such as `x = (3-5)`, and scientific
+notation stay literal. A bare `3-5` is ambiguous and displays as a range. Use math
+delimiters for subtraction or disable numerical ranges.
 
 Markdown thematic breaks and frontmatter delimiters are structural syntax and are
 never treated as dash shorthands.
@@ -220,6 +224,11 @@ technical or structural content.
 The interface follows Obsidian's language and includes English, Simplified Chinese,
 Traditional Chinese, Japanese, and Korean. Hong Kong and Macau locale codes use the
 Traditional Chinese interface; unsupported locales fall back to English.
+
+If settings are unreadable, Typesetter starts with rendering off. If a newer version
+saved them, Typesetter uses the options it recognizes. In either case it preserves
+the settings file and keeps changes in memory for the session. A failed save also
+shows a notice and leaves the current display in place.
 
 Setting names describe the typographic result. Source and display characters are shown
 separately in descriptions to avoid ambiguous “token to token” labels.

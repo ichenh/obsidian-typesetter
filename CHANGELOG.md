@@ -4,6 +4,21 @@ All notable changes to Typesetter are documented in this file.
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-27
+
+### Changed
+
+- Reuse editor decorations when only the selection changes and reduce repeated scanning on lines with many replacements.
+- Keep descending number pairs such as `10-5` literal. Explicit page references such as `pp. 123-5` still use an en dash.
+
+### Fixed
+
+- Protect code, nested HTML, image descriptions, link targets and technical content at syntax boundaries. Recognize URLs split by inline formatting, bare domains and email addresses.
+- Reveal the original shorthand when moving the cursor left into it. Restore rendered text when a Reading View or print section is released, including sections prepared off-screen.
+- Keep arithmetic expressions such as `x = (3-5)` literal. Recognize supplementary CJK characters in punctuation rules and prevent context from leaking across lines.
+- Follow the Obsidian interface language, handle regional Chinese locale variants and provide accessible names for legacy settings controls.
+- Preserve settings files that cannot be read or were saved by a newer version. Changes in either case last for the session only. Rendering starts disabled after a read failure, and a failed save leaves the current display intact.
+
 ## [0.1.5] - 2026-10-22
 
 ### Added

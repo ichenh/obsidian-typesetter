@@ -76,4 +76,7 @@ export const locale: Record<TranslationKey, string> = {
   labelPdfExport: "列印與 PDF 輸出排版",
   noticeEnabled: "已啟用%1。",
   noticeDisabled: "已停用%1。",
+  noticeLoadFailed: "無法讀取排版設定，已關閉排版。變更僅在本次工作階段生效。",
+  noticeSaveFailed: "無法儲存排版設定。目前的變更僅在本次工作階段生效。",
+  noticeNewerSettings: "設定來自較新版本的 Typesetter。本次工作階段的變更不會儲存。",
 };

@@ -89,6 +89,9 @@ export const en = {
   labelPdfExport: "Print and PDF typography",
   noticeEnabled: "%1 enabled.",
   noticeDisabled: "%1 disabled.",
+  noticeLoadFailed: "Could not read typography settings. Rendering is off. Changes apply only to this session.",
+  noticeSaveFailed: "Could not save typography settings. Changes apply only to this session.",
+  noticeNewerSettings: "These settings come from a newer version of Typesetter. Changes made in this session won't be saved.",
 } as const;
 
 export type TranslationKey = keyof typeof en;

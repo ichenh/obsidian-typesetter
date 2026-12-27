@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, Plugin } from "obsidian";
+import { MarkdownRenderChild, MarkdownView, Notice, Plugin } from "obsidian";
 import { initLocale, t } from "./l10n/locale";
 import { createTypographyLivePreviewExtension } from "./live-preview/extension";
 import { ReadingViewRenderer } from "./reading-view/processor";
@@ -22,22 +22,24 @@ export default class TypesetterPlugin extends Plugin {
     getSettings: () => this.settings,
   });
   private settingsWriteChain: Promise<void> = Promise.resolve();
+  private settingsReadOnly = false;
 
   async onload(): Promise<void> {
     initLocale();
-    const data = (await this.loadData()) as Record<string, unknown> | null;
-    this.settings = normalizeSettings(data);
-    if (data?.schemaVersion !== SETTINGS_SCHEMA_VERSION) {
-      await this.saveSettings();
-    }
+    await this.loadSettings();
 
     this.registerEditorExtension([
       createTypographyLivePreviewExtension({
         getSettings: () => this.settings,
       }),
     ]);
-    this.registerMarkdownPostProcessor((element) => {
-      this.readingRenderer.process(element);
+    this.registerMarkdownPostProcessor((element, context) => {
+      const restore = this.readingRenderer.process(element);
+      if (restore) {
+        const child = new MarkdownRenderChild(element);
+        child.register(restore);
+        context.addChild(child);
+      }
     });
     this.addSettingTab(new TypesetterSettingTab(this.app, this));
 
@@ -72,20 +74,49 @@ export default class TypesetterPlugin extends Plugin {
     this.readingRenderer.restoreAll();
   }
 
+  private async loadSettings(): Promise<void> {
+    let data: unknown;
+    try {
+      data = await this.loadData();
+    } catch (error) {
+      // A transient read error must not replace an existing file with defaults.
+      this.settingsReadOnly = true;
+      this.settings = { ...DEFAULT_SETTINGS, enabled: false };
+      console.error("Typesetter could not load settings", error);
+      new Notice(t("noticeLoadFailed"));
+      return;
+    }
+    this.settings = normalizeSettings(data);
+    const version = data && typeof data === "object" && "schemaVersion" in data
+      ? data.schemaVersion : undefined;
+    this.settingsReadOnly = typeof version === "number" && version > SETTINGS_SCHEMA_VERSION;
+    if (this.settingsReadOnly) {
+      new Notice(t("noticeNewerSettings"));
+    } else if (version !== SETTINGS_SCHEMA_VERSION) {
+      await this.saveSettings();
+    }
+  }
+
   async updateSetting<K extends SettingKey>(
     key: K,
     value: TypesetterSettings[K],
   ): Promise<void> {
+    if (this.settings[key] === value) return;
     this.settings = { ...this.settings, [key]: value };
-    await this.saveSettings();
     this.refreshRendering();
+    await this.saveSettings();
   }
 
-  async saveSettings(): Promise<void> {
+  private async saveSettings(): Promise<void> {
+    if (this.settingsReadOnly) return;
     const snapshot = { ...this.settings };
-    const write = this.settingsWriteChain.then(() => this.saveData(snapshot));
-    this.settingsWriteChain = write.catch(() => undefined);
-    await write;
+    this.settingsWriteChain = this.settingsWriteChain
+      .then(() => this.saveData(snapshot))
+      .catch((error: unknown) => {
+        console.error("Typesetter could not save settings", error);
+        new Notice(t("noticeSaveFailed"));
+      });
+    await this.settingsWriteChain;
   }
 
   private async toggleSetting(
@@ -94,7 +125,9 @@ export default class TypesetterPlugin extends Plugin {
   ): Promise<void> {
     const enabled = !this.settings[key];
     await this.updateSetting(key, enabled);
-    new Notice(t(enabled ? "noticeEnabled" : "noticeDisabled", label));
+    if (this.settings[key] === enabled) {
+      new Notice(t(enabled ? "noticeEnabled" : "noticeDisabled", label));
+    }
   }
 
   private refreshRendering(): void {

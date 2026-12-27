@@ -113,6 +113,6 @@ describe("list replacement endpoint safety", () => {
     } as unknown as ReturnType<typeof language.syntaxTree>);
     expect(isSafePlainTextRange(state, from, from + 2)).toBe(false);
     expect(resolveInner).toHaveBeenCalledWith(from, 1);
-    expect(resolveInner).toHaveBeenCalledWith(from + 1, -1);
+    expect(resolveInner).toHaveBeenCalledWith(from + 2, -1);
   });
 });

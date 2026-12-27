@@ -13,7 +13,6 @@ import {
   isCjkCharacter,
   isDigit,
   isLatinCharacter,
-  isLikelyUrlAt,
 } from "../scanner";
 
 interface RegionalPunctuationSpec {
@@ -39,7 +38,6 @@ function createRegionalPunctuationRule(
       for (let index = 0; index < text.length; index += 1) {
         const punctuation = text[index];
         if (punctuation !== spec.ascii && punctuation !== spec.fullwidth) continue;
-        if (isLikelyUrlAt(text, index)) continue;
 
         const previous = findMeaningfulCharacter(text, index - 1, -1);
         const next = findMeaningfulCharacter(text, index + 1, 1);

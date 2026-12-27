@@ -1,16 +1,13 @@
 import type { TypographyEngine } from "../typography/engine";
+import type { TypographyReplacement } from "../typography/rule";
 import type { TypesetterSettings } from "../types";
 import { shouldPrepareRenderedDom } from "../rendering-modes";
 import { collectSafeTextRuns } from "./dom-walker";
-import { planGlyphStyles } from "./glyph-runs";
+import { planReadingRun } from "./glyph-runs";
 
 export interface ReadingViewRendererOptions {
   engine: TypographyEngine;
   getSettings(): Readonly<TypesetterSettings>;
-}
-
-interface ObsidianWindow extends Window {
-  createFragment(callback?: (fragment: DocumentFragment) => void): DocumentFragment;
 }
 
 export function findInheritedLanguage(
@@ -27,95 +24,80 @@ export function findInheritedLanguage(
   return undefined;
 }
 
+interface RenderedToken {
+  token: HTMLElement;
+  source: string;
+}
+
+interface ObsidianWindow extends Window {
+  createFragment(): DocumentFragment;
+}
+
+function renderNode(
+  node: Text,
+  replacements: readonly TypographyReplacement[],
+  settings: Readonly<TypesetterSettings>,
+  tokens: RenderedToken[],
+): void {
+  if (!replacements.length) return;
+  const fragment = (node.doc.win as ObsidianWindow).createFragment();
+  let cursor = 0;
+  for (const replacement of replacements) {
+    if (replacement.from > cursor) fragment.append(node.data.slice(cursor, replacement.from));
+    const source = node.data.slice(replacement.from, replacement.to);
+    const token = fragment.createSpan({ cls: "typesetter-token" });
+    token.toggleClass("is-reading-enabled", settings.readingView);
+    token.toggleClass("is-pdf-enabled", settings.pdfExport);
+    token.dataset.typographyRule = replacement.ruleId;
+    token.createSpan({ cls: "typesetter-source", text: source });
+    const rendered = token.createSpan({
+      cls: "typesetter-rendered",
+      text: replacement.replacement,
+    });
+    if (replacement.language) rendered.lang = replacement.language;
+    if (replacement.glyphWidth) rendered.dataset.typographyWidth = replacement.glyphWidth;
+    if (replacement.glyphAlign) rendered.dataset.typographyAlign = replacement.glyphAlign;
+    tokens.push({ token, source });
+    cursor = replacement.to;
+  }
+  if (cursor < node.data.length) fragment.append(node.data.slice(cursor));
+  node.replaceWith(fragment);
+}
+
 export class ReadingViewRenderer {
-  private readonly tokenSources = new WeakMap<HTMLElement, string>();
-  private readonly tokens = new Set<HTMLElement>();
+  private readonly restorers = new Set<() => void>();
 
   constructor(private readonly options: ReadingViewRendererOptions) {}
 
-  process(root: HTMLElement): void {
-    this.pruneDisconnectedTokens();
+  /** A section may be rendered off-screen and attached later, including during export. */
+  process(root: HTMLElement): (() => void) | undefined {
     const settings = this.options.getSettings();
     if (!shouldPrepareRenderedDom(settings)) return;
-
-    const entries = collectSafeTextRuns(root).flatMap((run) => {
+    const tokens: RenderedToken[] = [];
+    for (const run of collectSafeTextRuns(root)) {
       const segments = run.map((node) => ({
         text: node.data,
         language: findInheritedLanguage(node.parentElement, root),
       }));
-      const styles = planGlyphStyles(segments, this.options.engine, settings);
-      return run.map((node, index) => ({ node, language: segments[index].language, styles: styles[index] }));
-    });
-    for (const { node, language, styles } of entries) {
-      const substitutions = this.options.engine.findReplacements(node.data, {
-        settings, language,
-      }, "substitutions");
-      const replacements = [...substitutions, ...styles.filter((style) =>
-        !substitutions.some((item) => style.from < item.to && item.from < style.to),
-      )].sort((left, right) => left.from - right.from);
-      if (replacements.length === 0) continue;
-
-      const ownerWindow = node.doc.win as ObsidianWindow;
-      const fragment = ownerWindow.createFragment();
-      let cursor = 0;
-      for (const replacement of replacements) {
-        if (replacement.from > cursor) {
-          fragment.append(
-            node.doc.createTextNode(
-              node.data.slice(cursor, replacement.from),
-            ),
-          );
-        }
-
-        const source = node.data.slice(replacement.from, replacement.to);
-        const token = fragment.createSpan({
-      cls: "typesetter-token",
-        });
-        token.toggleClass("is-reading-enabled", settings.readingView);
-        token.toggleClass("is-pdf-enabled", settings.pdfExport);
-        token.dataset.typographyRule = replacement.ruleId;
-        token.createSpan({
-      cls: "typesetter-source",
-          text: source,
-        });
-        const rendered = token.createSpan({
-      cls: "typesetter-rendered",
-          text: replacement.replacement,
-        });
-        if (replacement.language) {
-          rendered.lang = replacement.language;
-        }
-        if (replacement.glyphWidth) rendered.dataset.typographyWidth = replacement.glyphWidth;
-        if (replacement.glyphAlign) rendered.dataset.typographyAlign = replacement.glyphAlign;
-        this.tokenSources.set(token, source);
-        this.tokens.add(token);
-        cursor = replacement.to;
-      }
-
-      if (cursor < node.data.length) {
-        fragment.append(node.doc.createTextNode(node.data.slice(cursor)));
-      }
-      node.replaceWith(fragment);
+      const plans = planReadingRun(segments, this.options.engine, settings);
+      run.forEach((node, index) => renderNode(node, plans[index], settings, tokens));
     }
+    if (!tokens.length) return;
+
+    const restore = () => {
+      this.restorers.delete(restore);
+      for (const { token, source } of tokens) {
+        if (token.parentNode && token.hasClass("typesetter-token")) {
+          token.replaceWith(token.doc.createTextNode(source));
+        }
+      }
+      tokens.length = 0;
+    };
+    this.restorers.add(restore);
+    return restore;
   }
 
   restoreAll(): void {
-    for (const token of this.tokens) {
-      const source = this.tokenSources.get(token);
-      if (
-        source !== undefined &&
-        token.isConnected &&
-      token.hasClass("typesetter-token")
-      ) {
-        token.replaceWith(token.doc.createTextNode(source));
-      }
-    }
-    this.tokens.clear();
-  }
-
-  private pruneDisconnectedTokens(): void {
-    for (const token of this.tokens) {
-      if (!token.isConnected) this.tokens.delete(token);
-    }
+    for (const restore of this.restorers) restore();
   }
 }

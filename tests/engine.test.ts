@@ -105,6 +105,25 @@ describe("TypographyEngine", () => {
     expect(new TypographyEngine([low, high]).render("abc", context)).toBe("aH");
   });
 
+  it("rejects malformed offsets and a rule spanning an entire embedded URL", () => {
+    const text = "x https://example.org/a--b y";
+    const rule: TypographyRule = {
+      id: "invalid",
+      name: "Invalid",
+      enabledByDefault: true,
+      priority: 1,
+      isEnabled: () => true,
+      apply: () => [0, 0.5, Number.NaN].map((from) => ({
+        from, to: from === 0 ? text.length : 1, replacement: "X", ruleId: "invalid",
+      })),
+    };
+    expect(new TypographyEngine([rule]).findReplacements(text, context)).toEqual([]);
+  });
+
+  it("maintains source offsets on a dense, unbroken line with many replacements", () => {
+    expect(engine.render("a--b...".repeat(2048), context)).toBe("a–b…".repeat(2048));
+  });
+
   it("allows every rule to be disabled independently", () => {
     const settings = {
       ...DEFAULT_SETTINGS,

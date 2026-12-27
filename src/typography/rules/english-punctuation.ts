@@ -4,7 +4,6 @@ import {
   isCjkCharacter,
   isDigit,
   isLatinCharacter,
-  isLikelyUrlAt,
 } from "../scanner";
 import type { TypographyReplacement, TypographyRule } from "../rule";
 import {
@@ -32,7 +31,6 @@ export const periodCorrectionRule: TypographyRule = {
     for (let index = 0; index < text.length; index += 1) {
       const punctuation = text[index];
       if (![".", "。", "．", "｡"].includes(punctuation)) continue;
-      if (isLikelyUrlAt(text, index)) continue;
       const previous = findMeaningfulCharacter(text, index - 1, -1);
       const next = findMeaningfulCharacter(text, index + 1, 1);
 
@@ -124,7 +122,6 @@ export const commaCorrectionRule: TypographyRule = {
       const punctuation = text[index];
       // Enumeration commas are distinct punctuation, not sentence commas.
       if (punctuation !== "," && punctuation !== "，") continue;
-      if (isLikelyUrlAt(text, index)) continue;
       const previous = findMeaningfulCharacter(text, index - 1, -1);
       const next = findMeaningfulCharacter(text, index + 1, 1);
       if (!previous || !next) continue;
@@ -138,7 +135,7 @@ export const commaCorrectionRule: TypographyRule = {
         const system = resolveCjkSystem(
           text,
           previous.offset,
-          next.offset + 1,
+          next.offset + next.character.length,
           punctuation,
           language,
         );
@@ -176,7 +173,7 @@ export const commaCorrectionRule: TypographyRule = {
         const system = resolveCjkSystem(
           text,
           previous.offset,
-          next.offset + 1,
+          next.offset + next.character.length,
           punctuation,
           language,
         );

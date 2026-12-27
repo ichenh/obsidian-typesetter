@@ -44,7 +44,8 @@ It does not contain typography rules.
 `src/typography/` accepts already approved plain text and a
 `TypographyContext`. Each rule returns immutable candidate ranges with its rule ID and
 replacement string. The engine orders candidates by priority, longer span, rule order,
-start, and end. Once a range is accepted, overlapping candidates are discarded.
+and start offset. The engine marks URL spans and accepted replacements in a mask
+indexed by UTF-16 source offsets. Candidates touching a marked span are discarded.
 
 This makes `----` win over `--` and prevents two visual replacements from occupying
 the same source range. Same-character CJK glyph shaping is represented separately from
@@ -63,6 +64,8 @@ Indented prose is accepted only when both replacement endpoints have list syntax
 evidence. Compound stream-token styles are checked individually, while protected
 ancestors always take precedence. Decorations are recalculated when the syntax tree
 changes, including effects-only updates from background parsing.
+When only the selection changes, the adapter filters the cached decorations to
+reveal intersecting shorthands without rerunning the rules.
 
 Source Mode and Live Preview share the adapter but have independent settings.
 Replacement decorations never alter `EditorState.doc`. When reveal-at-cursor is
@@ -80,6 +83,11 @@ When a text node changes, the adapter emits paired literal and typeset spans. Sc
 and print CSS choose which member is visible, allowing Reading View and print/PDF
 rendering to remain independent. Export compatibility therefore depends on the host or
 exporter using Obsidian's post-processed DOM and honoring the relevant styles.
+
+The adapter checks for URLs across adjacent inline text nodes but keeps shorthand
+substitutions inside a single node. Each modified section registers a
+`MarkdownRenderChild` to restore its tokens on unload. This also covers sections
+rendered before they are attached to a window.
 
 Document language is passed to the typography engine as context. A generated glyph
 receives its own `lang` attribute only when the rule explicitly supplies a language.
@@ -103,6 +111,11 @@ rendering a source shorthand inside technical syntax is not.
 searchable settings catalog and retains an imperative compatibility fallback.
 `src/l10n/` provides English, Simplified Chinese, Traditional Chinese, Japanese, and
 Korean UI bundles with deterministic locale fallback.
+
+Settings take effect immediately. The plugin queues snapshots for saving in order
+and reports failed writes. If reading fails or the schema is newer than supported,
+the session leaves the file untouched. A read failure also disables rendering
+until the user turns it on.
 
 Input-method Unicode is authoritative by default. Regional punctuation and heuristic
 corrections are opt-in because source code points do not preserve which input method

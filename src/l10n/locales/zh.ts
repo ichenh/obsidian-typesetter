@@ -76,4 +76,7 @@ export const locale: Record<TranslationKey, string> = {
   labelPdfExport: "打印与 PDF 输出排版",
   noticeEnabled: "已启用%1。",
   noticeDisabled: "已关闭%1。",
+  noticeSaveFailed: "无法保存排版设置。当前更改仅在本次会话生效。",
+  noticeLoadFailed: "无法读取排版设置，已关闭排版。更改仅在本次会话生效。",
+  noticeNewerSettings: "设置来自较新版本的 Typesetter。本次会话的更改不会保存。",
 };
